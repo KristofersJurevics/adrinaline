@@ -1,5 +1,7 @@
 """Foreign ADRs: read in place, read-only for every writing command (SPEC §4, "Foreign ADRs")."""
 
+import pytest
+
 
 def madr2(w, n: int, slug: str, status: str = "accepted", extra: str = "", name: str = ""):
     """A MADR 2 style file: `# N. Title` and `* Status:` / `* Date:` bullets, no frontmatter."""
@@ -236,6 +238,51 @@ def test_native_with_a_yaml_typo_is_an_error_not_foreign(initialized):
     assert [(c, s) for c, s, p in codes(result) if p.endswith("0002-x.md")] == [
         ("no-frontmatter", "error")
     ]
+
+
+@pytest.mark.parametrize("name", ["0002-broken.md", "adr-002-broken.md"])
+def test_malformed_status_is_not_extracted_or_imported(initialized, name):
+    text = (
+        "---\nstatus: superseded: [ADR-0001](./0001-record-architecture-decisions.md)\n"
+        "date: 2020-01-02\n---\n# Broken\n"
+    )
+    original = initialized.adr("show", "1", "--json").json()
+    path = initialized.write(f"docs/adr/{name}", text)
+    result = initialized.adr("check", "--json")
+    assert result.code == 1
+    assert [(c, s) for c, s, p in codes(result) if p.endswith(name)] == [
+        ("no-frontmatter", "error")
+    ]
+    assert [r["number"] for r in initialized.adr("list", "--json").json()] == [1]
+    assert initialized.adr("show", "1", "--json").json()["relations"] == original["relations"]
+    assert initialized.adr("show", "2", "--json").code != 0
+    initialized.adr("import", "--write")
+    assert path.read_text() == text
+
+
+@pytest.mark.parametrize(
+    "frontmatter",
+    [
+        "status: superseded: bad\ndate: 2020-01-02\n",
+        "status: accepted\ndate: 2020-01-02\ntags: [bad\n",
+        "- not\n- a mapping\n",
+    ],
+)
+def test_any_malformed_native_block_stays_an_error(initialized, frontmatter):
+    initialized.write("docs/adr/0002-broken.md", f"---\n{frontmatter}---\n# Broken\n")
+    result = initialized.adr("check", "--json")
+    assert result.code == 1
+    assert ("no-frontmatter", "error", "docs/adr/0002-broken.md") in codes(result)
+    assert initialized.adr("new", "After broken").out.strip().endswith("0003-after-broken.md")
+
+
+def test_unterminated_native_block_is_not_extracted(initialized):
+    initialized.write(
+        "docs/adr/0002-broken.md", "---\nstatus: accepted\ndate: 2020-01-02\n# Broken\n"
+    )
+    result = initialized.adr("check", "--json")
+    assert result.code == 1
+    assert ("no-frontmatter", "error", "docs/adr/0002-broken.md") in codes(result)
 
 
 def test_native_with_a_bad_date_stays_bad_date(initialized):

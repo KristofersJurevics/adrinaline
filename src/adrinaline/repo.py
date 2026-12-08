@@ -16,7 +16,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from adrinaline import extract, git
-from adrinaline.frontmatter import FrontmatterError, flow, render, split
+from adrinaline.frontmatter import FrontmatterDateError, FrontmatterError, flow, render, split
 from adrinaline.graph import ACYCLIC, AdrGraph, Edge
 from adrinaline.model import (
     LINKABLE,
@@ -217,6 +217,18 @@ def parse_all(
             continue
         except AdrError as exc:
             native = exc
+        # Malformed frontmatter must not supply guessed status or graph edges.
+        if name.endswith(".md") and text.splitlines()[:1] == ["---"]:
+            try:
+                split(text)
+            except FrontmatterError as exc:
+                if native.code == "bad-filename":
+                    code = "bad-date" if isinstance(exc, FrontmatterDateError) else "no-frontmatter"
+                    native = AdrError(code, f"{name}: {exc}")
+                problems.append(Finding(native.code, "error", str(path), native.message))
+                if number := number_of(name):
+                    numbers.add(number)
+                continue
         readable = name.endswith(".md") and not extract.native_shaped(name, text)
         pending.append(
             (path, text, native, extract.extract(path, text, dates) if readable else None)

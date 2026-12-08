@@ -214,11 +214,13 @@ shows for a foreign file is what a conversion writes.
 - Candidates: every non-hidden `.md` file directly in the ADR directory except `README.md`,
   `index.md` and `template.md` (any case).
 - **Native:** the file parses as described above.
+- **Malformed frontmatter:** a `.md` file that starts with `---` but whose block is invalid YAML,
+  is not a mapping, has an invalid YAML date or has no closing delimiter is an error. It contributes
+  no status or relations and is never sent through foreign extraction or import. Its filename's
+  native number, if present, remains reserved for allocation.
 - **Native-shaped:** the name matches `NNNN-slug.md` and the frontmatter is a valid YAML mapping
   with a `status` from the native set and a `date` key. Such a file is never read as foreign: its
-  parse error stands, so a typo in a native ADR is not masked as a foreign file. Frontmatter that
-  is not valid YAML or holds a bad date also counts when its `---` block has a line `status: <word>`
-  (the whole value, optionally quoted, a lowercase native status) and a line starting `date:`.
+  parse error stands, so a typo in a native ADR is not masked as a foreign file.
 - **Foreign:** any other `.md` candidate that does not parse natively and whose fields resolve
   (below). It is loaded as a normal ADR with `"format": "foreign"` (§12).
 - **Not an ADR:** no number can be found (below), or the file is not `.md`. Reported as
